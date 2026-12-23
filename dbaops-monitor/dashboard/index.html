@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+    <title>DBA Monitoring Dashboard</title>
+    <style>
+        * {
+
+            box-sizing: border-box;
+
+        }
+
+        body {
+            margin: 0;
+            padding: 25px;
+            font-family: Arial, sans-serif;
+            background: #f1f5f9;
+            color: #1e293b;
+        }
+
+        header {
+            background: #172554;
+            color: white;
+            padding: 25px;
+            border-radius: 12px;
+            margin-bottom: 25px;
+        }
+
+        header h1 {
+            margin: 0 0 10px;
+        }
+
+        .cards {
+            display: grid;
+            grid-template-columns:
+                repeat(auto-fit, minmax(220px, 1fr));
+            gap: 20px;
+            margin-bottom: 25px;
+        }
+
+        .card {
+            background: white;
+            padding: 22px;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px #00000010;
+        }
+
+        .card h3 {
+            margin-top: 0;
+            color: #475569;
+        }
+
+        .value {
+            font-size: 25px;
+            font-weight: bold;
+        }
+
+        .healthy {
+            color: #16a34a;
+        }
+
+        .warning {
+            color: #d97706;
+        }
+
+        .failed {
+            color: #dc2626;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+        }
+
+        th, td {
+            padding: 13px;
+            border-bottom: 1px solid #e2e8f0;
+            text-align: left;
+        }
+
+        th {
+            background: #e2e8f0;
+        }
+
+        .section {
+            margin-top: 25px;
+        }
+
+        #lastUpdated {
+            font-size: 13px;
+            color: #cbd5e1;
+        }
+
+        @media (max-width: 600px) {
+            body {
+                padding: 12px;
+            }
+
+            table {
+                font-size: 12px;
+            }
+        }
+
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h1>DBA Monitoring Dashboard</h1>
+
+    <p>
+        Automated Database Administration
+        Monitoring System
+    </p>
+
+    <p id="lastUpdated">
+        Waiting for monitoring data...
+    </p>
+
+</header>
+
+<div class="cards">
+    <div class="card">
+        <h3>Database Health</h3>
+        <div class="value" id="health">
+            Loading...
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Active Pool Connections</h3>
+        <div class="value" id="connections">
+            Loading...
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Connection Pool Size</h3>
+        <div class="value" id="poolSize">
+            Loading...
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Latest Backup</h3>
+        <div class="value" id="backup">
+            Loading...
+        </div>
+    </div>
+
+</div>
+<div class="section">
+    <div class="card">
+        <h2>Database Table Sizes</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Table</th>
+                    <th>Value</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody id="tableData">
+                <tr>
+                    <td colspan="3">
+                        Loading table information...
+                    </td>
+                </tr>
+            </tbody>
+
+        </table>
+
+    </div>
+
+</div>
+
+<script>
+
+async function loadDashboard() {
+
+    try {
+
+        const [healthResponse,
+               connectionResponse,
+               tableResponse,
+               backupResponse] = await Promise.all([
+            fetch("/health"),
+            fetch("/metrics/connections"),
+            fetch("/metrics/table-sizes"),
+            fetch("/backups/latest")
+        ]);
+
+        if (!healthResponse.ok ||
+            !connectionResponse.ok ||
+            !tableResponse.ok ||
+            !backupResponse.ok) {
+            throw new Error("Unable to retrieve monitoring data");
+        }
+
+        const health = await healthResponse.json();
+        const connections = await connectionResponse.json();
+        const tables = await tableResponse.json();
+        const backup = await backupResponse.json();
+
+document.getElementById("health").textContent = health.status.toUpperCase();
+
+document.getElementById("health").className = "value healthy";
+
+document.getElementById("connections").textContent = connections.value ?? "N/A";
+
+document.getElementById("poolSize").textContent = health.pool.size;
+
+document.getElementById("backup").textContent = backup.status.toUpperCase();
+
+document.getElementById("backup").className = "value " + (backup.status === "completed" ? "healthy" : "failed");
+
+        const tableBody = document.getElementById("tableData");
+        tableBody.innerHTML = "";
+
+        tables.forEach(item => {
+
+            const row = document.createElement("tr");
+
+            const name = document.createElement("td");
+
+            name.textContent = item.target;
+
+            const value = document.createElement("td");
+
+            value.textContent = item.value ?? "N/A";
+
+            const status = document.createElement("td");
+            status.textContent = item.status.toUpperCase();
+            status.className =
+                item.status === "healthy"
+                    ? "healthy"
+                    : item.status === "warning"
+                        ? "warning"
+                        : "failed";
+
+            row.appendChild(name);
+            row.appendChild(value);
+            row.appendChild(status);
+            tableBody.appendChild(row);
+        });
+
+        document.getElementById("lastUpdated").textContent =
+            "Last updated: " + new Date().toLocaleString();
+    }
+
+    catch (error) {
+
+        document.getElementById("health").textContent = "Unavailable";
+        document.getElementById("health").className =  "value failed";
+        console.error(error);
+    }
+}
+
+loadDashboard();
+
+setInterval(loadDashboard, 30000);
+
+</script>
+
+</body>
+</html>
